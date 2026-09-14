@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robot-hardware"
+version = "0.1.0"
+description = "Reusable GelSight Mini, XELA and Robotiq device clients and diagnostic tools"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy>=1.26,<3", "draccus>=0.11.6"]
+
+[project.optional-dependencies]
+gelsight = ["opencv-python-headless==4.11.0.86"]
+xela = ["websocket-client==1.9.2"]
+robotiq = ["pyrobotiqgripper==3.2.5", "pandas>=2.2,<4"]
+plot = ["pyqtgraph>=0.14,<0.15", "PySide6>=6.8,<7"]
+
+[project.scripts]
+robotiq-hardware = "robot_hardware.robotiq.cli:main"
+xela-hardware = "robot_hardware.xela.cli:main"
+gelsight-hardware = "robot_hardware.gelsight.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "ruff>=0.16.7", "basedpyright>=1.40.1"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
+include = ["src", "tests"]
+exclude = ["**/__pycache__", "**/.venv"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "contract: public interface shape and invariants",
+    "claim(text): research property supported by the test",
+    "regression(bug): specific bug prevented by the test",
+    "scaffolding(spec): temporary spec development test",
+]

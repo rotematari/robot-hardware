@@ -1,0 +1,6 @@
+# Example USB-to-RS-485 adapter; replace the path with your device.
+# Discover adapters with: python -m robot_hardware.robotiq.cli ports
+[robotiq]
+port = "/dev/serial/by-id/usb-FTDI_USB_TO_RS-485_YOUR_SERIAL-if00-port0"
+device_id = 9
+baudrate = 115200

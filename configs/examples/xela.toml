@@ -1,0 +1,15 @@
+# xela_server WebSocket. Recheck host/port if the server is not local.
+# With no [[xela.sensors]] rows, every pad in the broadcast is returned (1..64).
+# Uncomment rows to require those indices; extra pads are still kept.
+[xela]
+host = "127.0.0.1"
+port = 5000
+timeout_s = 1.0
+
+# [[xela.sensors]]
+# index = 1
+# model = "uSPa46"
+#
+# [[xela.sensors]]
+# index = 2
+# model = "uSPa46"

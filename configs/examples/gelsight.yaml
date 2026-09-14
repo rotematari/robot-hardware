@@ -1,0 +1,16 @@
+# GelSight Mini UVC capture. gsrobotics native max is 3280x2464; product sheet is 25 fps.
+# CAP_PROP values are requests; the camera may ignore fps.
+# Discover Mini capture nodes with: uv run --extra hardware gelsight-hardware ports
+# Pin *-video-index0. The matching *-video-index1 node is UVC metadata, not RGB.
+width: 320              # int 1..3280
+height: 240             # int 1..2464
+fps: 25                 # int 1..25
+timeout_s: 1.0          # float (0, 60]
+border_fraction: 0.0    # float [0, 0.5)
+plot_fps: 25            # int 1..120  (viewer refresh; 25 matches the Mini sheet)
+cameras: []             # empty = every Mini in /dev/v4l/by-id
+# cameras:
+#   - device: /dev/v4l/by-id/usb-GelSight_Inc_GelSight_Mini_XXXX-video-index0
+#     name: left
+#   - device: /dev/v4l/by-id/usb-GelSight_Inc_GelSight_Mini_YYYY-video-index0
+#     name: right
