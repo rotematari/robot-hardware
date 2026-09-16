@@ -314,9 +314,10 @@ xyz = np.array([s["xyz"] for _, s in pad1], dtype=np.uint16)
 
 ## GelSight Mini over USB
 
-The Mini enumerates as a UVC camera. This repository does not vendor
-[gsrobotics](https://github.com/gelsightinc/gsrobotics); capture uses OpenCV
-against `/dev/v4l/by-id/...`. Power is supplied over USB. Empty `cameras:` in
+The Mini enumerates as a UVC camera. `status`, `stream`, and `plot` capture with
+OpenCV against `/dev/v4l/by-id/...`. The authored `liveview` command captures
+through pinned [gsrobotics](https://github.com/gelsightinc/gsrobotics) in
+`vendor/gsrobotics` (GPL-3.0). Power is supplied over USB. Empty `cameras:` in
 [the configuration](../configs/examples/gelsight.yaml) opens every by-id node
 whose name looks like a GelSight Mini **and** that advertises Video Capture.
 A Mini also enumerates a `*-video-index1` metadata node; discovery ignores it.
@@ -342,6 +343,28 @@ uv sync --all-extras
 uv run --locked --all-extras gelsight-hardware plot \
   --config configs/examples/gelsight.yaml
 ```
+
+Kivy liveview is a uv **group**, not an extra. It is authored code that imports
+vendor `GelSightMini`; it does not run `demo_liveview.py`. `--all-extras` does
+not install Kivy.
+
+```bash
+# PHD root, first clone
+git submodule update --init --recursive packages/robot-hardware
+
+# this repository
+git submodule update --init --recursive vendor/gsrobotics
+uv sync --locked --extra gelsight --group gsrobotics
+uv run --locked --extra gelsight --group gsrobotics gelsight-hardware liveview \
+  --config configs/examples/gelsight.yaml
+```
+
+The spinner values are Mini capture by-id paths. On Linux the vendor open call
+uses that path's index in its `/dev/v4l/by-id/*` listing; the spinner still
+hides ZED and `*-video-index1`. Keep `plot` in another process. YAML
+`border_fraction` is passed through (authored default 0.0). Save Image and
+recordings write under `~/Desktop`. Liveview that imports the vendor is a
+combined GPL-3.0 program for lab use.
 
 ```python
 from robot_hardware.gelsight import GelSightConfig, connected_stream
@@ -386,9 +409,10 @@ against the JSON schema in XELA Sensor Server 1.8.1. Local tests parse
 multi-pad snapshots and drive the real library with a fake socket. A live
 `xela_server` bench check remains separate.
 
-GelSight capture follows [gsrobotics](https://github.com/gelsightinc/gsrobotics)
-`GelSightMini` as the UVC reference and pins
+GelSight `status` / `stream` / `plot` follow [gsrobotics](https://github.com/gelsightinc/gsrobotics)
+`GelSightMini` as the UVC reference and pin
 [opencv-python-headless 4.11.0.86](https://pypi.org/project/opencv-python-headless/4.11.0.86/).
+`liveview` imports the same class from the pinned `vendor/gsrobotics` submodule.
 Local tests fake `VideoCapture` for 1..N Minis and drive the real OpenCV class
 with that fake. A live Mini bench check remains separate. Marker tracking and
 depth reconstruction are not part of this setup.

@@ -29,7 +29,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     status = commands.add_parser("status", help="Connect and print one multi-camera snapshot")
     stream = commands.add_parser("stream", help="Print JSON snapshots until interrupted")
     plot = commands.add_parser("plot", help="Open live RGB views for every camera")
-    for subparser in (status, stream, plot):
+    liveview = commands.add_parser(
+        "liveview",
+        help="Open the authored Kivy viewer using pinned gsrobotics capture",
+    )
+    for subparser in (status, stream, plot, liveview):
         subparser.add_argument(
             "--config",
             default=None,
@@ -51,6 +55,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "or use the standalone plotting instructions in docs/hardware-setup.md"
                 ) from exc
             return run_plot(_config_from_args(args))
+        if args.command == "liveview":
+            from robot_hardware.gelsight.gs_liveview import run_liveview
+
+            try:
+                return run_liveview(_config_from_args(args))
+            except ModuleNotFoundError as exc:
+                raise ModuleNotFoundError(
+                    "Install the gsrobotics liveview with "
+                    "`uv sync --locked --extra gelsight --group gsrobotics`"
+                ) from exc
         with connected_stream(_config_from_args(args)) as client:
             if args.command == "status":
                 print(json.dumps(snapshot_json(client.read()), indent=2, allow_nan=False))

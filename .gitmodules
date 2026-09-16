@@ -1,0 +1,3 @@
+[submodule "vendor/gsrobotics"]
+	path = vendor/gsrobotics
+	url = https://github.com/gelsightinc/gsrobotics.git

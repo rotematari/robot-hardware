@@ -13,8 +13,19 @@ uv run --locked --all-extras xela-hardware stream --config configs/examples/xela
 ```
 
 Select only the extras you need: `gelsight`, `xela`, `robotiq`, `plot`.
-`plot` supplies the viewer; select the device extra too. Use the same extras
-on `uv run` to retain their dependencies.
+`plot` supplies the thin RGB viewer; select the device extra too. Use the same
+extras on `uv run` to retain their dependencies. The official-style Kivy
+liveview is a separate uv **group**, not an extra:
+
+```bash
+git submodule update --init --recursive vendor/gsrobotics
+uv sync --locked --extra gelsight --group gsrobotics
+uv run --locked --extra gelsight --group gsrobotics gelsight-hardware liveview
+```
+
+Do not import `plot` and `liveview` in the same process. `--all-extras` does
+not install Kivy. The liveview imports pinned [gsrobotics](https://github.com/gelsightinc/gsrobotics)
+(GPL-3.0) from `vendor/gsrobotics`.
 
 - [Device setup, API, recording and viewer guide](docs/hardware-setup.md)
 - [Example configurations](configs/examples/)

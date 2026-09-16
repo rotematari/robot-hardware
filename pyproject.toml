@@ -25,6 +25,7 @@ where = ["src"]
 
 [dependency-groups]
 dev = ["pytest>=9.1.1", "ruff>=0.16.7", "basedpyright>=1.40.1"]
+gsrobotics = ["kivy==2.3.1", "scipy>=1.13.0"]
 
 [tool.ruff]
 line-length = 100
@@ -38,7 +39,7 @@ ignore = ["E501"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 include = ["src", "tests"]
-exclude = ["**/__pycache__", "**/.venv"]
+exclude = ["**/__pycache__", "**/.venv", "vendor"]
 venvPath = "."
 venv = ".venv"
 
