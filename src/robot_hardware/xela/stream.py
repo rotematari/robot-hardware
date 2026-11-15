@@ -108,6 +108,10 @@ class XelaConfig:
         return cls(sensors=sensors, **values)
 
 
+class XelaSensorDropout(ValueError):
+    """xela_server is reachable but reports no data from a configured pad."""
+
+
 @dataclass(frozen=True)
 class XelaSensorFrame:
     """One pad inside a synchronized stream snapshot."""
@@ -179,6 +183,10 @@ def _parse_sensor(
         raise ValueError(f"sensor {index} integer must contain {taxels * 3} values")
     if any(type(item) is not int or not 0 <= item <= 65535 for item in values):
         raise ValueError(f"sensor {index} integer values must be unsigned 16-bit")
+    if not any(values):
+        # A working taxel never reads zero on every axis. xela_server keeps
+        # broadcasting, with zero counts and null forces, when a pad stops sending.
+        raise XelaSensorDropout(f"sensor {index} dropped: xela_server reports no data from it")
     rows, cols = _layout_for(model, taxels)
     xyz = np.asarray(values, dtype=np.uint16).reshape(rows, cols, 3)
     time = payload.get("time", 0.0)

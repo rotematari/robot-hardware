@@ -80,14 +80,46 @@ def test_panels_show_all_pads_and_update_existing_images_and_selected_trace(app)
         window.close()
 
 
-def test_transport_failure_is_visible_and_returns_nonzero_result(app):
+def test_transport_failure_is_visible_retries_and_clears_on_recovery(app, capsys):
     store = live_module().LiveStore()
     window = plot_module().LiveWindow(store, fps=60)
     try:
         store.fail(ConnectionRefusedError("server unavailable"))
         window.refresh()
-        assert "server unavailable" in window.connection_label.text()
+        window.refresh()
+        text = window.connection_label.text()
+        assert text.startswith("DISCONNECTED")
+        assert "server unavailable" in text
+        assert "retrying" in text
         assert window.exit_code == 1
+        store.push(frame(1, 1.0), now=1.0)
+        window.refresh(now=1.0)
+        assert window.connection_label.text().startswith("CONNECTED")
+        assert window.exit_code == 0
+        # One line per change of state, not one per display refresh.
+        lines = capsys.readouterr().err.splitlines()
+        assert len(lines) == 2
+        assert "server unavailable" in lines[0]
+        assert "restored" in lines[1]
+    finally:
+        window.close()
+
+
+def test_sensor_dropout_is_named_as_a_dropout(app, capsys):
+    from robot_hardware.xela.stream import XelaSensorDropout
+
+    store = live_module().LiveStore()
+    window = plot_module().LiveWindow(store, fps=60)
+    try:
+        store.push(frame(1, 1.0), now=1.0)
+        store.fail(XelaSensorDropout("sensor 1 dropped: xela_server reports no data from it"))
+        window.refresh(now=1.1)
+        text = window.connection_label.text()
+        assert text.startswith("SENSOR DROPPED")
+        assert "sensor 1 dropped" in text
+        assert "resumes automatically" in text
+        assert window.exit_code == 1
+        assert "sensor 1 dropped" in capsys.readouterr().err
     finally:
         window.close()
 

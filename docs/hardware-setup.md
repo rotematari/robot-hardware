@@ -226,8 +226,22 @@ sequence gaps and sequence resets. Each panel shows the server-reported range of
 per-taxel UPS and age since its last observed timestamp change. These rates are
 different: a fast routine broadcast can repeat old or partially updated taxels.
 Pad and connection indicators become stale after 500 ms without an observed
-update. Pad age is not a guarantee that every taxel is fresh. A transport or
-parse failure stays visible; close and relaunch to reconnect (exit status 1).
+update. Pad age is not a guarantee that every taxel is fresh.
+
+The viewer keeps running through a failure and resumes without a relaunch:
+
+- **Sensor dropout.** When a pad stops sending, `xela_server` keeps broadcasting
+  zero counts and null forces for it. The reader reports this as
+  `XelaSensorDropout` (a `ValueError`), the header shows `SENSOR DROPPED`, and the
+  viewer waits on the open connection until data returns. A dropout of one pad
+  holds the display of every pad, because the snapshot is rejected as a whole.
+- **Server or transport failure.** The header shows `DISCONNECTED` with the cause
+  and the viewer reconnects every second.
+
+Each change of state prints one timestamped line on stderr. The exit status is 1
+only when the window is closed during a failure. The viewer never restarts
+`xela_server`, the CAN link or the sensor's power; those stay with the operator.
+`status`, `stream` and `record` do not retry: they stop with the same error.
 Close the window or press Ctrl-C to stop reception and close the connection.
 The viewer caps the configured socket timeout at one second for shutdown.
 

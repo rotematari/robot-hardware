@@ -16,6 +16,7 @@ import pytest
 from robot_hardware.xela import (
     XelaClient,
     XelaConfig,
+    XelaSensorDropout,
     XelaSensorExpect,
     cli,
     connected_stream,
@@ -166,6 +167,18 @@ def test_parse_keeps_every_sensor_in_one_snapshot() -> None:
 
 
 @pytest.mark.contract
+def test_parse_reports_a_silent_sensor_as_a_dropout() -> None:
+    """xela_server keeps broadcasting zero counts and null forces when a pad stops sending."""
+    silent = _sensor_payload(
+        2, model="uSPa46", taxels=24, extra={"integer": [0] * 72, "calibrated": [None] * 72}
+    )
+    payload = _stream_payload(_sensor_payload(1, model="uSPa46", taxels=24, offset=100), silent)
+    with pytest.raises(XelaSensorDropout, match="sensor 2 dropped") as caught:
+        parse_stream_message(json.dumps(payload), XelaConfig())
+    # Callers that only know the documented malformed-input error still see it.
+    assert isinstance(caught.value, ValueError)
+
+
 def test_parse_rejects_a_missing_expected_sensor() -> None:
     """Pinned indices must be present in the snapshot."""
     payload = _stream_payload(_sensor_payload(1, model="uSPa46", taxels=24))

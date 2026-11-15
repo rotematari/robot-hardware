@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import signal
+import sys
 import time
 from collections import deque
 from dataclasses import replace
@@ -338,6 +339,7 @@ class LiveWindow(QtWidgets.QMainWindow):
         self.store = store
         self.panels: dict[int, SensorPanel] = {}
         self.exit_code = 0
+        self._reported_error: str | None = None
         self.refresh_times: deque[float] = deque(maxlen=240)
         self.refresh_cost_ms: deque[float] = deque(maxlen=600)
         self.setWindowTitle("XELA · Live tactile sensors")
@@ -400,13 +402,27 @@ class LiveWindow(QtWidgets.QMainWindow):
             if len(recent) > 1 and recent[-1] > recent[0]
             else 0
         )
-        if status.error:
-            self.exit_code = 1
-            self.connection_label.setText(
-                f"DISCONNECTED · {status.error} · Close and relaunch to reconnect."
+        # The exit status reflects the state at close, not a failure that has healed.
+        self.exit_code = 1 if status.error else 0
+        if status.error != self._reported_error:
+            # One line per change of state, so a dropout leaves a record in the terminal.
+            print(
+                f"{time.strftime('%H:%M:%S')} XELA viewer: " + (status.error or "data restored"),
+                file=sys.stderr,
+                flush=True,
             )
-            self.connection_label.setStyleSheet("color: #ff9b96")
+            self._reported_error = status.error
+        if status.error:
+            self.connection_label.setText(
+                f"SENSOR DROPPED · {status.error} · waiting for data, resumes automatically"
+                if status.sensor_dropped
+                else f"DISCONNECTED · {status.error} · retrying every second"
+            )
+            self.connection_label.setStyleSheet(
+                "color: #ff9b96; font-size: 15px; font-weight: bold"
+            )
         else:
+            self.connection_label.setStyleSheet("")
             state = (
                 "WAITING"
                 if status.received == 0
