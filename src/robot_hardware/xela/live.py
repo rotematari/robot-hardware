@@ -13,6 +13,7 @@ import numpy as np
 from robot_hardware.xela.stream import (
     XelaClient,
     XelaConfig,
+    XelaSensorDropout,
     XelaSensorFrame,
     XelaStreamFrame,
     connected_stream,
@@ -28,6 +29,7 @@ class LiveStatus:
     gaps: int
     resets: int
     error: str | None
+    sensor_dropped: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,7 @@ class LiveStore:
         self._gaps = 0
         self._resets = 0
         self._error: str | None = None
+        self._sensor_dropped = False
 
     def push(self, frame: XelaStreamFrame, now: float | None = None) -> None:
         now = time.monotonic() if now is None else now
@@ -115,6 +118,9 @@ class LiveStore:
                     self._resets += 1
             self._sequence = frame.sequence
             self._received += 1
+            # A good snapshot ends a transport failure or a sensor dropout.
+            self._error = None
+            self._sensor_dropped = False
             self._arrivals.append(now)
             for sensor in frame.sensors:
                 pad = self._pads.get(sensor.index)
@@ -126,8 +132,10 @@ class LiveStore:
                 pad.append(sensor, now, self.history_s)
 
     def fail(self, error: Exception) -> None:
+        """Record the current failure; the next good snapshot clears it."""
         with self._lock:
-            self._error = f"{type(error).__name__}: {error}"
+            self._sensor_dropped = isinstance(error, XelaSensorDropout)
+            self._error = str(error) if self._sensor_dropped else f"{type(error).__name__}: {error}"
 
     def status(self, now: float | None = None) -> LiveStatus:
         now = time.monotonic() if now is None else now
@@ -142,6 +150,7 @@ class LiveStore:
                 self._gaps,
                 self._resets,
                 self._error,
+                self._sensor_dropped,
             )
 
     def set_baseline(self, index: int) -> None:
@@ -188,12 +197,20 @@ class LiveStore:
 
 
 class Receiver(threading.Thread):
-    """Own one connection and consume it continuously outside the Qt thread."""
+    """Own the connection outside the Qt thread and keep trying until stopped.
 
-    def __init__(self, config: XelaConfig, store: LiveStore) -> None:
+    A sensor dropout is ridden out on the open connection. Any other failure
+    closes the transport and reconnects after retry_s. Both are reported through
+    the store and clear with the next good snapshot.
+    """
+
+    def __init__(self, config: XelaConfig, store: LiveStore, *, retry_s: float = 1.0) -> None:
         super().__init__(name="xela-receiver", daemon=True)
+        if not math.isfinite(retry_s) or retry_s <= 0:
+            raise ValueError("retry_s must be positive and finite")
         self.config = config
         self.store = store
+        self.retry_s = retry_s
         self._stop_requested = threading.Event()
         self._client_lock = threading.Lock()
         self._client: XelaClient | None = None
@@ -205,25 +222,38 @@ class Receiver(threading.Thread):
                 self._client.interrupt()
 
     def run(self) -> None:
-        try:
-            import websocket
-
-            with connected_stream(self.config) as client:
-                with self._client_lock:
-                    self._client = client
-                try:
-                    while not self._stop_requested.is_set():
-                        try:
-                            frame = client.read()
-                        except (websocket.WebSocketTimeoutException, TimeoutError):
-                            continue
-                        self.store.push(frame)
-                finally:
-                    with self._client_lock:
-                        self._client = None
-                        # Abort before the context closes, so a silent peer cannot
-                        # stall websocket-client's graceful close handshake.
-                        client.interrupt()
-        except Exception as exc:
-            if not self._stop_requested.is_set():
+        while not self._stop_requested.is_set():
+            try:
+                self._receive()
+            except ImportError as exc:
+                self.store.fail(exc)  # A missing package does not heal by retrying.
+                return
+            except Exception as exc:
+                if self._stop_requested.is_set():
+                    return
                 self.store.fail(exc)
+            self._stop_requested.wait(self.retry_s)
+
+    def _receive(self) -> None:
+        import websocket
+
+        with connected_stream(self.config) as client:
+            with self._client_lock:
+                self._client = client
+            try:
+                while not self._stop_requested.is_set():
+                    try:
+                        frame = client.read()
+                    except (websocket.WebSocketTimeoutException, TimeoutError):
+                        continue
+                    except XelaSensorDropout as exc:
+                        if not self._stop_requested.is_set():
+                            self.store.fail(exc)
+                        continue
+                    self.store.push(frame)
+            finally:
+                with self._client_lock:
+                    self._client = None
+                    # Abort before the context closes, so a silent peer cannot
+                    # stall websocket-client's graceful close handshake.
+                    client.interrupt()

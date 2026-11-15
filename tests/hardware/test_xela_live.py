@@ -12,7 +12,12 @@ from contextlib import contextmanager
 import numpy as np
 import pytest
 
-from robot_hardware.xela.stream import XelaConfig, XelaSensorFrame, XelaStreamFrame
+from robot_hardware.xela.stream import (
+    XelaConfig,
+    XelaSensorDropout,
+    XelaSensorFrame,
+    XelaStreamFrame,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -99,7 +104,14 @@ def test_layout_change_clears_incompatible_baseline_and_history():
     assert len(view.times) == 1
 
 
-def test_receiver_closes_transport_and_exposes_failure(monkeypatch):
+def wait_until(condition, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.002)
+    return condition()
+
+
+def test_receiver_closes_transport_exposes_failure_and_reconnects(monkeypatch):
     live = live_module()
     closed = []
 
@@ -118,12 +130,136 @@ def test_receiver_closes_transport_and_exposes_failure(monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr(live, "connected_stream", connect)
-    receiver = live.Receiver(XelaConfig(), live.LiveStore())
+    receiver = live.Receiver(XelaConfig(), live.LiveStore(), retry_s=0.005)
+    receiver.start()
+    try:
+        assert wait_until(lambda: len(closed) >= 3), "the receiver did not reconnect"
+        assert receiver.is_alive()
+        status = receiver.store.status()
+        assert "bad sensor packet" in status.error
+        assert not status.sensor_dropped
+    finally:
+        receiver.stop()
+        receiver.join(timeout=2)
+    assert not receiver.is_alive()
+
+
+def test_receiver_recovers_when_the_server_comes_back(monkeypatch):
+    live = live_module()
+    attempts = 0
+
+    class Client:
+        def interrupt(self):
+            pass
+
+        def read(self):
+            time.sleep(0.001)
+            return frame(1, time.monotonic())
+
+    @contextmanager
+    def connect(config):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise ConnectionRefusedError("server unavailable")
+        yield Client()
+
+    monkeypatch.setattr(live, "connected_stream", connect)
+    store = live.LiveStore()
+    receiver = live.Receiver(XelaConfig(), store, retry_s=0.005)
+    receiver.start()
+    try:
+        assert wait_until(lambda: store.status().received >= 1), "no data after the server returned"
+        assert attempts == 3
+        assert store.status().error is None
+    finally:
+        receiver.stop()
+        receiver.join(timeout=2)
+    assert not receiver.is_alive()
+
+
+def test_receiver_rides_out_a_sensor_dropout_on_the_same_connection(monkeypatch):
+    live = live_module()
+    connections = 0
+    dropping = threading.Event()
+    dropping.set()
+
+    class Client:
+        def interrupt(self):
+            pass
+
+        def read(self):
+            time.sleep(0.001)
+            if dropping.is_set():
+                raise XelaSensorDropout("sensor 1 dropped: xela_server reports no data from it")
+            return frame(1, time.monotonic())
+
+    @contextmanager
+    def connect(config):
+        nonlocal connections
+        connections += 1
+        yield Client()
+
+    monkeypatch.setattr(live, "connected_stream", connect)
+    store = live.LiveStore()
+    receiver = live.Receiver(XelaConfig(), store, retry_s=0.005)
+    receiver.start()
+    try:
+        assert wait_until(lambda: store.status().error is not None)
+        status = store.status()
+        assert status.sensor_dropped
+        assert status.error == "sensor 1 dropped: xela_server reports no data from it"
+        dropping.clear()
+        assert wait_until(lambda: store.status().error is None), "the dropout did not clear"
+        assert not store.status().sensor_dropped
+        assert store.status().received >= 1
+        assert connections == 1, "a sensor dropout must not drop the server connection"
+    finally:
+        receiver.stop()
+        receiver.join(timeout=2)
+    assert not receiver.is_alive()
+
+
+def test_dropout_seen_while_stopping_is_not_reported_as_a_failure(monkeypatch):
+    live = live_module()
+    receivers = []
+
+    class Client:
+        def interrupt(self):
+            pass
+
+        def read(self):
+            receivers[0].stop()
+            raise XelaSensorDropout("sensor 1 dropped: xela_server reports no data from it")
+
+    @contextmanager
+    def connect(config):
+        yield Client()
+
+    monkeypatch.setattr(live, "connected_stream", connect)
+    receiver = live.Receiver(XelaConfig(), live.LiveStore(), retry_s=0.005)
+    receivers.append(receiver)
     receiver.start()
     receiver.join(timeout=2)
     assert not receiver.is_alive()
-    assert closed == [True]
-    assert "bad sensor packet" in receiver.store.status().error
+    assert receiver.store.status().error is None
+
+
+def test_stop_ends_a_receiver_that_is_waiting_to_retry(monkeypatch):
+    live = live_module()
+
+    @contextmanager
+    def connect(config):
+        raise ConnectionRefusedError("server unavailable")
+        yield
+
+    monkeypatch.setattr(live, "connected_stream", connect)
+    receiver = live.Receiver(XelaConfig(), live.LiveStore(), retry_s=30.0)
+    receiver.start()
+    assert wait_until(lambda: receiver.store.status().error is not None)
+    receiver.stop()
+    receiver.join(timeout=0.5)
+    assert not receiver.is_alive(), "stop left the receiver sleeping until its next retry"
 
 
 def test_receiver_keeps_reading_after_timeout_and_stops(monkeypatch):

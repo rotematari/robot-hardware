@@ -3,6 +3,7 @@
 from robot_hardware.xela.stream import (
     XelaClient,
     XelaConfig,
+    XelaSensorDropout,
     XelaSensorExpect,
     XelaSensorFrame,
     XelaStreamFrame,
@@ -14,6 +15,7 @@ from robot_hardware.xela.stream import (
 __all__ = [
     "XelaClient",
     "XelaConfig",
+    "XelaSensorDropout",
     "XelaSensorExpect",
     "XelaSensorFrame",
     "XelaStreamFrame",
