@@ -13,3 +13,15 @@ timeout_s = 1.0
 # [[xela.sensors]]
 # index = 2
 # model = "uSPa46"
+
+# Optional settings of `xela-hardware start`. Paths are relative to this file.
+# The second setup file is the workspace that built robotiq_gripper_driver,
+# so the gripper's status message type is known to `ros2`.
+[xela_start]
+server = "~/xela/xela_server"
+ros_setup = [
+    "/opt/ros/jazzy/setup.bash",
+    "../../../robotiq-gripper-ros2/install/setup.bash",
+]
+gripper_node = "/robotiq_gripper"
+zero_tolerance_n = 0.05

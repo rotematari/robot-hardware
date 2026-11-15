@@ -133,6 +133,36 @@ and does not start that process. Install them from the 1.8.1 archive under
 `~/xela`, keep `/etc/xela/xServ.ini` as the server config, and leave
 `xela_server` running while you read.
 
+The server needs the CAN adapter as `can0`. A one-time setup in
+[system/xela-can](../system/xela-can/README.md) brings `can0` up when the VScom
+adapter is plugged in, with no `sudo` afterwards.
+
+Start `xela_server` with the gripper open and nothing touching the pads: the
+forces it reports are measured from the state at its start (observed 15 November
+2026: after a start with the gripper open, every taxel read within 0.02 N of zero).
+
+`xela-hardware start` does this in one step:
+
+```bash
+uv run --locked --all-extras xela-hardware start --config configs/examples/xela.toml
+```
+
+1. Stops if `can0` is not up.
+2. Reads the gripper from the running `robotiq_gripper_driver` node and, if it is
+   not at its full stroke, **opens it**. Anything held is released. It never
+   activates the gripper and refuses when the gripper is not communicating, not
+   activated, in fault, or already moving.
+3. Stops any running `xela_server` and starts a new one that keeps running after
+   the command ends (log: `~/.cache/xela/xela_server.log`; stop it with
+   `pkill -INT -x xela_server`).
+4. Fails (exit status 1) if any taxel reads above `zero_tolerance_n` right after
+   the start, which means something is touching the pads.
+
+`--plot` opens the live viewer afterwards. `--no-gripper` skips step 2 for a setup
+with no gripper driver; the pads must then be clear by other means. The gripper
+is reached with the `ros2` command-line tool, using the caller's `ROS_DOMAIN_ID`
+and the setup files listed under `[xela_start]` in the configuration.
+
 Each broadcast contains the latest reported values for every published pad
 (indices 1..64); this does not guarantee simultaneous taxel sampling.
 `status` prints one snapshot as JSON and
