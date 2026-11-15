@@ -179,6 +179,15 @@ def test_parse_reports_a_silent_sensor_as_a_dropout() -> None:
     assert isinstance(caught.value, ValueError)
 
 
+def test_parse_reports_null_forces_as_a_dropout_even_with_counts_left() -> None:
+    """Seen on the hardware: forces go null one packet before the counts reach zero."""
+    fading = _sensor_payload(
+        1, model="uSPa46", taxels=24, offset=100, extra={"calibrated": [None] * 72}
+    )
+    with pytest.raises(XelaSensorDropout, match="sensor 1 dropped"):
+        parse_stream_message(json.dumps(_stream_payload(fading)), XelaConfig())
+
+
 def test_parse_rejects_a_missing_expected_sensor() -> None:
     """Pinned indices must be present in the snapshot."""
     payload = _stream_payload(_sensor_payload(1, model="uSPa46", taxels=24))

@@ -22,18 +22,28 @@ if [ "${1:-}" = "--remove" ]; then
     exit 0
 fi
 
-install -m 0644 "$HERE/90-xela-vscom-can.rules" "$RULE"
-install -m 0644 "$HERE/xela-can@.service" "$UNIT"
-systemctl daemon-reload
-udevadm control --reload-rules
-
-# A slcand started by hand holds the name can0 and would block the service.
+# Stop our own instances first, so the slcand left below is one started by hand.
+systemctl stop 'xela-can@*.service' 2>/dev/null || true
 if pgrep -x slcand >/dev/null; then
     echo "Stopping the slcand that was started by hand."
     pkill -x slcand || true
     sleep 1
 fi
+
+install -m 0644 "$HERE/90-xela-vscom-can.rules" "$RULE"
+install -m 0644 "$HERE/xela-can@.service" "$UNIT"
+systemctl daemon-reload
+udevadm control --reload-rules
 udevadm trigger --action=add --subsystem-match=tty --property-match=ID_MODEL=VScom_USB-CAN_Plus
+udevadm settle
+
+# An adapter that is already plugged in does not start the service by a new
+# device event, so start its instance directly. Safe to run again at any time.
+for link in /dev/serial/by-id/*VScom_USB-CAN_Plus*; do
+    [ -e "$link" ] || continue
+    systemctl restart "xela-can@$(basename "$(readlink -f "$link")").service" || true
+    break
+done
 sleep 2
 if ip -br link show can0 2>/dev/null | grep -q UP; then
     echo "can0 is up. From now on it comes up when the adapter is plugged in."

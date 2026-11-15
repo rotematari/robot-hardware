@@ -154,6 +154,16 @@ stroke: 0.085
 """
 
 
+OPENED = """Result:
+    state:
+      position: [0.085]
+    stalled: false
+    reached_goal: true
+
+Goal finished with status: SUCCEEDED
+"""
+
+
 def completed(stdout="", returncode=0, stderr=""):
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
@@ -177,7 +187,7 @@ def test_ros_gripper_opens_through_the_driver_action_and_reports_refusal():
 
     def run(command, **_):
         commands.append(command)
-        return completed("Goal finished with status: SUCCEEDED")
+        return completed(OPENED)
 
     start.RosGripper(setup_files=(), run=run).open(0.085)
     script = commands[0][-1]
@@ -238,3 +248,135 @@ def test_start_command_stops_with_a_clear_error_when_the_link_is_down(monkeypatc
     )
     assert cli.main(["start", "--host", "127.0.0.1", "--no-gripper"]) == 1
     assert "can0 is not up" in capsys.readouterr().err
+
+
+def test_opening_that_stalls_on_an_obstruction_is_an_error():
+    """The driver finishes a stalled motion as SUCCEEDED; only its result tells."""
+    stalled = OPENED.replace("stalled: false", "stalled: true").replace(
+        "reached_goal: true", "reached_goal: false"
+    )
+    with pytest.raises(StartError, match="did not complete"):
+        start.RosGripper(setup_files=(), run=lambda *a, **k: completed(stalled)).open(0.085)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"connected": False}, "not communicating"),
+        ({"fault_code": 7}, "fault 7"),
+        ({"activated": False}, "not activated"),
+        ({"moving": True}, "moving"),
+        ({"object_detected": True}, "obstruction"),
+    ],
+)
+def test_width_alone_does_not_prove_the_gripper_opened(changes, message):
+    gripper = FakeGripper(state(0.010), state(0.084, **changes))
+    with pytest.raises(StartError, match=message):
+        start.ensure_gripper_open(gripper, say=lambda _: None)
+
+
+@pytest.mark.parametrize("stdout", ["", "---\n", "width: [unclosed\n", "just text\n"])
+def test_unreadable_gripper_status_is_a_start_error(stdout):
+    gripper = start.RosGripper(setup_files=(), run=lambda *a, **k: completed(stdout))
+    with pytest.raises(StartError, match="gripper status"):
+        gripper.state()
+
+
+@pytest.mark.parametrize("node", ["robotiq", "/a b", "/a;reboot", "/a/", "/$(id)", ""])
+def test_gripper_node_name_cannot_carry_shell_text(node):
+    with pytest.raises(ValueError, match="gripper_node"):
+        start.StartOptions(gripper_node=node)
+    with pytest.raises(ValueError, match="gripper_node"):
+        start.RosGripper(setup_files=(), node=node)
+
+
+def test_tolerance_must_be_a_real_number():
+    with pytest.raises(ValueError, match="zero_tolerance_n"):
+        start.StartOptions(zero_tolerance_n=True)
+
+
+def snapshot(force=0.01, calibrated=None):
+    import numpy as np
+
+    from robot_hardware.xela.stream import XelaSensorFrame, XelaStreamFrame
+
+    values = tuple([force] * 72) if calibrated is None else calibrated
+    pad = XelaSensorFrame(
+        1, "uSPa46", 24, 1.0, np.full((4, 6, 3), 100, dtype=np.uint16), calibrated=values
+    )
+    return XelaStreamFrame(1, 1.0, "test", "routine", (pad,))
+
+
+def serve(monkeypatch, *reads):
+    """Make connected_stream yield a client that replays `reads` (frames or errors)."""
+    from contextlib import contextmanager
+
+    queue = list(reads)
+
+    class Client:
+        def read(self):
+            item = queue.pop(0) if len(queue) > 1 else queue[0]
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+    @contextmanager
+    def connect(config):
+        yield Client()
+
+    monkeypatch.setattr(start, "connected_stream", connect)
+    monkeypatch.setattr(start.time, "sleep", lambda _: None)
+
+
+def test_zero_check_keeps_waiting_while_the_new_server_is_silent(monkeypatch):
+    websocket = pytest.importorskip("websocket")
+    from robot_hardware.xela.stream import XelaConfig, XelaSensorDropout
+
+    serve(
+        monkeypatch,
+        websocket.WebSocketTimeoutException("idle"),
+        websocket.WebSocketConnectionClosedException("closed"),
+        XelaSensorDropout("sensor 1 dropped"),
+        snapshot(0.03),
+    )
+    assert start.largest_force_after_start(XelaConfig(), settle_s=0.05) == pytest.approx(0.03)
+
+
+def test_zero_check_always_measures_at_least_one_snapshot(monkeypatch):
+    from robot_hardware.xela.stream import XelaConfig
+
+    serve(monkeypatch, snapshot(0.40))
+    assert start.largest_force_after_start(XelaConfig(), settle_s=0.0) == pytest.approx(0.40)
+
+
+@pytest.mark.parametrize(
+    "calibrated",
+    [tuple([float("nan")] * 72), tuple([0.0] * 71 + [float("inf")]), tuple([0.0] * 9), None],
+)
+def test_zero_check_never_passes_on_forces_it_cannot_read(monkeypatch, calibrated):
+    from dataclasses import replace
+
+    from robot_hardware.xela.stream import XelaConfig
+
+    frame = snapshot()
+    frame = replace(frame, sensors=(replace(frame.sensors[0], calibrated=calibrated),))
+    serve(monkeypatch, frame)
+    with pytest.raises(StartError, match="zero cannot be checked"):
+        start.largest_force_after_start(XelaConfig(), settle_s=0.0)
+
+
+def test_missing_server_program_is_reported_before_anything_is_stopped(tmp_path, monkeypatch):
+    monkeypatch.setattr(start, "_server_pids", lambda: pytest.fail("looked for a server to stop"))
+    with pytest.raises(StartError, match="not found"):
+        start.restart_xela_server(tmp_path / "xela_server")
+
+
+def test_missing_viewer_is_found_before_the_hardware_is_touched(monkeypatch, capsys):
+    import sys
+
+    from robot_hardware.xela import cli
+
+    monkeypatch.setitem(sys.modules, "robot_hardware.xela.plot", None)
+    monkeypatch.setattr(start, "can_link_is_up", lambda: pytest.fail("hardware was touched"))
+    assert cli.main(["start", "--host", "127.0.0.1", "--no-gripper", "--plot"]) == 1
+    assert "viewer" in capsys.readouterr().err

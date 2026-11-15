@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import math
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -23,9 +24,14 @@ from typing import Protocol
 
 import numpy as np
 
-from robot_hardware.xela.stream import XelaConfig, XelaSensorDropout, connected_stream
+from robot_hardware.xela.stream import (
+    XelaConfig,
+    XelaSensorDropout,
+    XelaSensorFrame,
+    connected_stream,
+)
 
-# Site defaults. The command-line flags of `xela-hardware start` override each one.
+# Site defaults. The [xela_start] table of the XELA TOML overrides each one.
 DEFAULT_SERVER = Path.home() / "xela" / "xela_server"
 DEFAULT_ROS_SETUP = ("/opt/ros/jazzy/setup.bash",)
 DEFAULT_GRIPPER_NODE = "/robotiq_gripper"
@@ -43,10 +49,14 @@ class StartOptions:
     zero_tolerance_n: float = DEFAULT_ZERO_TOLERANCE_N
 
     def __post_init__(self) -> None:
-        if not math.isfinite(self.zero_tolerance_n) or self.zero_tolerance_n <= 0:
-            raise ValueError("zero_tolerance_n must be positive and finite")
-        if not self.gripper_node.startswith("/"):
-            raise ValueError("gripper_node must be an absolute ROS node name")
+        if (
+            isinstance(self.zero_tolerance_n, bool)
+            or not isinstance(self.zero_tolerance_n, (int, float))
+            or not math.isfinite(self.zero_tolerance_n)
+            or self.zero_tolerance_n <= 0
+        ):
+            raise ValueError("zero_tolerance_n must be a positive, finite number")
+        _checked_node(self.gripper_node)
 
     @classmethod
     def from_toml(cls, path: str | Path) -> StartOptions:
@@ -75,14 +85,17 @@ class StartOptions:
         for key in ("gripper_node", "zero_tolerance_n"):
             if key in table:
                 values[key] = table[key]
-        if "zero_tolerance_n" in values and (
-            isinstance(values["zero_tolerance_n"], bool)
-            or not isinstance(values["zero_tolerance_n"], (int, float))
-        ):
-            raise ValueError("zero_tolerance_n must be a number")
-        if "gripper_node" in values and not isinstance(values["gripper_node"], str):
-            raise ValueError("gripper_node must be a string")
         return cls(**values)  # pyright: ignore[reportArgumentType]
+
+
+_NODE_NAME = re.compile(r"/[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)*")
+
+
+def _checked_node(name: object) -> str:
+    """A ROS node name is put on a shell command line, so it must be a plain name."""
+    if not isinstance(name, str) or not _NODE_NAME.fullmatch(name):
+        raise ValueError("gripper_node must be an absolute ROS node name such as /robotiq_gripper")
+    return name
 
 
 class StartError(RuntimeError):
@@ -97,6 +110,7 @@ class GripperState:
     activated: bool
     moving: bool
     fault_code: int
+    object_detected: bool = False
 
 
 class Gripper(Protocol):
@@ -111,6 +125,19 @@ def _mm(metres: float) -> str:
     return f"{metres * 1000:.0f} mm"
 
 
+def _refuse_unless_trustworthy(state: GripperState) -> None:
+    if not state.connected:
+        raise StartError("the gripper is not communicating with its driver")
+    if state.fault_code:
+        raise StartError(f"the gripper reports fault {state.fault_code}; clear it first")
+    if not state.activated:
+        raise StartError(
+            "the gripper is not activated; activate it first (activation moves the fingers)"
+        )
+    if state.moving:
+        raise StartError("the gripper is moving; wait for it to stop")
+
+
 def ensure_gripper_open(
     gripper: Gripper,
     *,
@@ -119,22 +146,18 @@ def ensure_gripper_open(
 ) -> bool:
     """Open the gripper to its full stroke if it is not there; return whether it moved."""
     before = gripper.state()
-    if not before.connected:
-        raise StartError("the gripper is not communicating with its driver")
-    if before.fault_code:
-        raise StartError(f"the gripper reports fault {before.fault_code}; clear it first")
-    if not before.activated:
-        raise StartError(
-            "the gripper is not activated; activate it first (activation moves the fingers)"
-        )
-    if before.moving:
-        raise StartError("the gripper is moving; wait for it to stop")
+    _refuse_unless_trustworthy(before)
     if before.width >= before.stroke - tolerance_m:
         say(f"Gripper is open ({_mm(before.width)}).")
         return False
     say(f"Opening the gripper from {_mm(before.width)} to {_mm(before.stroke)}.")
     gripper.open(before.stroke)
+    # A width near the stroke is not enough: a stale status after a lost link, or
+    # fingers stopped by an obstruction, can show the same number.
     after = gripper.state()
+    _refuse_unless_trustworthy(after)
+    if after.object_detected:
+        raise StartError(f"the gripper met an obstruction while opening (now {_mm(after.width)})")
     if after.width < after.stroke - tolerance_m:
         raise StartError(
             f"the gripper is still {_mm(after.width)} after the open command; "
@@ -193,7 +216,7 @@ class RosGripper:
         run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     ) -> None:
         self.setup_files = tuple(setup_files)
-        self.node = node
+        self.node = _checked_node(node)
         self._run = run
 
     def _ros2(self, command: str, timeout_s: float) -> subprocess.CompletedProcess[str]:
@@ -206,7 +229,8 @@ class RosGripper:
             return subprocess.CompletedProcess([], 124, "", "timed out")
 
     def state(self) -> GripperState:
-        done = self._ros2(f"timeout 8 ros2 topic echo --once {self.node}/status", 15.0)
+        topic = shlex.quote(f"{self.node}/status")
+        done = self._ros2(f"timeout 8 ros2 topic echo --once {topic}", 15.0)
         if done.returncode != 0:
             raise StartError(
                 f"no status from the gripper driver at {self.node}; "
@@ -214,8 +238,10 @@ class RosGripper:
             )
         import yaml
 
-        message = next(yaml.safe_load_all(done.stdout))
         try:
+            message = next(iter(yaml.safe_load_all(done.stdout)), None)
+            if not isinstance(message, dict):
+                raise TypeError("not a status message")
             return GripperState(
                 width=float(message["width"]),
                 stroke=float(message["stroke"]),
@@ -223,18 +249,26 @@ class RosGripper:
                 activated=bool(message["activated"]),
                 moving=bool(message["moving"]),
                 fault_code=int(message["fault_code"]),
+                object_detected=bool(message["object_detected"]),
             )
-        except (KeyError, TypeError, ValueError) as exc:
+        except (yaml.YAMLError, KeyError, TypeError, ValueError) as exc:
             raise StartError(f"unexpected gripper status message: {exc}") from exc
 
     def open(self, width: float) -> None:
         goal = f"{{command: {{position: [{width:g}]}}}}"
+        action = shlex.quote(f"{self.node}/gripper_cmd")
         done = self._ros2(
-            f"ros2 action send_goal {self.node}/gripper_cmd "
+            f"ros2 action send_goal {action} "
             f"control_msgs/action/ParallelGripperCommand {shlex.quote(goal)}",
             30.0,
         )
-        if done.returncode != 0 or "SUCCEEDED" not in done.stdout:
+        # The driver also finishes a motion that stalled on an obstruction as
+        # SUCCEEDED; only the result's reached_goal says the width was reached.
+        if (
+            done.returncode != 0
+            or "SUCCEEDED" not in done.stdout
+            or not re.search(r"reached_goal:\s*true\b", done.stdout, re.IGNORECASE)
+        ):
             detail = (done.stdout + done.stderr).strip().splitlines()
             raise StartError(
                 "the gripper open command did not complete" + (f": {detail[-1]}" if detail else "")
@@ -282,32 +316,42 @@ def restart_xela_server(
         )
 
 
+def _largest_force(sensors: Sequence[XelaSensorFrame]) -> float:
+    largest = 0.0
+    for sensor in sensors:
+        force = None if sensor.calibrated is None else np.asarray(sensor.calibrated, dtype=float)
+        if force is None or force.size != sensor.xyz.size or not np.isfinite(force).all():
+            raise StartError(
+                f"sensor {sensor.index} has no usable calibrated force; the zero cannot be checked"
+            )
+        largest = max(largest, float(np.abs(force).max()))
+    return largest
+
+
 def largest_force_after_start(
     config: XelaConfig, *, wait_s: float = 20.0, settle_s: float = 1.0
 ) -> float:
-    """Wait for the new server's data, then return the largest calibrated |force| in N."""
+    """Wait for the new server's data, then return the largest calibrated |force| in N.
+
+    Every snapshot read is measured, and at least one always is. While the server is
+    still starting (refused, silent, closed, or no sensor data yet) the wait continues
+    until wait_s has passed.
+    """
+    import websocket
+
     deadline = time.monotonic() + wait_s
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         try:
             with connected_stream(config) as client:
-                client.read()
-                largest = 0.0
+                largest = _largest_force(client.read().sensors)
                 settled = time.monotonic() + settle_s
                 while time.monotonic() < settled:
-                    for sensor in client.read().sensors:
-                        if sensor.calibrated is None:
-                            raise StartError(
-                                f"sensor {sensor.index} has no calibrated force; "
-                                "the zero cannot be checked"
-                            )
-                        largest = max(largest, float(np.abs(sensor.calibrated).max()))
-                if math.isfinite(largest):
-                    return largest
+                    largest = max(largest, _largest_force(client.read().sensors))
+                return largest
         except StartError:
             raise
-        except (OSError, XelaSensorDropout, ValueError) as exc:
-            # The server is still starting, or has no sensor data yet.
+        except (OSError, websocket.WebSocketException, XelaSensorDropout, ValueError) as exc:
             last_error = exc
             time.sleep(0.5)
     raise StartError(f"no sensor data {wait_s:g} s after the start: {last_error}")

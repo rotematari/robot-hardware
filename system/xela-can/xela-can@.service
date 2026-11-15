@@ -3,9 +3,13 @@ Description=XELA CAN link can0 on /dev/%I (VScom USB-CAN Plus through slcand)
 # Stop with the adapter: unplugging it ends slcand and removes can0.
 BindsTo=dev-%i.device
 After=dev-%i.device
+# Keep retrying: after a quick replug the old instance may still hold the name can0.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
+Restart=always
+RestartSec=1
 # Settings from the XELA software manual 1.8.1: CAN 1 Mbit/s (-s8), UART 3 Mbaud.
 ExecStart=/usr/bin/slcand -F -o -s8 -t hw -S 3000000 /dev/%I can0
 # slcand creates can0 a moment after it starts; wait for it, then bring it up.

@@ -247,7 +247,8 @@ class Receiver(threading.Thread):
                     except (websocket.WebSocketTimeoutException, TimeoutError):
                         continue
                     except XelaSensorDropout as exc:
-                        self.store.fail(exc)
+                        if not self._stop_requested.is_set():
+                            self.store.fail(exc)
                         continue
                     self.store.push(frame)
             finally:

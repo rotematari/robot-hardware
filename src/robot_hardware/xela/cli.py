@@ -83,6 +83,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "start":
             from robot_hardware.xela import start as xela_start
 
+            run_plot = None
+            if args.plot:
+                try:
+                    from robot_hardware.xela.plot import run_plot
+                except ImportError as exc:
+                    raise ModuleNotFoundError(
+                        "--plot needs the viewer: install it with `uv sync --all-extras`. "
+                        "Nothing was started."
+                    ) from exc
             config = _config_from_args(args)
             options = (
                 xela_start.StartOptions.from_toml(args.config)
@@ -102,10 +111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 zero_tolerance_n=options.zero_tolerance_n,
                 say=lambda message: print(message, file=sys.stderr, flush=True),
             )
-            if code or not args.plot:
+            if code or run_plot is None:
                 return code
-            from robot_hardware.xela.plot import run_plot
-
             return run_plot(config)
         if args.command == "plot":
             if not 1 <= args.fps <= 120:

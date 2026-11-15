@@ -220,6 +220,31 @@ def test_receiver_rides_out_a_sensor_dropout_on_the_same_connection(monkeypatch)
     assert not receiver.is_alive()
 
 
+def test_dropout_seen_while_stopping_is_not_reported_as_a_failure(monkeypatch):
+    live = live_module()
+    receivers = []
+
+    class Client:
+        def interrupt(self):
+            pass
+
+        def read(self):
+            receivers[0].stop()
+            raise XelaSensorDropout("sensor 1 dropped: xela_server reports no data from it")
+
+    @contextmanager
+    def connect(config):
+        yield Client()
+
+    monkeypatch.setattr(live, "connected_stream", connect)
+    receiver = live.Receiver(XelaConfig(), live.LiveStore(), retry_s=0.005)
+    receivers.append(receiver)
+    receiver.start()
+    receiver.join(timeout=2)
+    assert not receiver.is_alive()
+    assert receiver.store.status().error is None
+
+
 def test_stop_ends_a_receiver_that_is_waiting_to_retry(monkeypatch):
     live = live_module()
 

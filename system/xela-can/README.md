@@ -14,6 +14,8 @@ After that:
 
 - plugging in the adapter starts `slcand` and brings `can0` up;
 - unplugging it stops `slcand` and removes `can0`, so no stale process is left;
+- if `slcand` exits for any other reason, the service starts it again after a second;
+- running `install.sh` again is safe: it restarts the link, so restart `xela_server` after it;
 - nothing here starts `xela_server` or touches the sensors.
 
 Check: `ip -br link show can0` and `systemctl status 'xela-can@*'`.
@@ -25,7 +27,8 @@ Remove: `sudo ./install.sh --remove`.
   `0403` and model `VScom_USB-CAN_Plus`, and asks systemd for the service.
 - `xela-can@.service`: runs `slcand -F -o -s8 -t hw -S 3000000 /dev/<tty> can0`
   (CAN 1 Mbit/s, UART 3 Mbaud, from the XELA software manual 1.8.1), then
-  `ip link set can0 up`. Bound to the device, so it ends at unplug.
+  `ip link set can0 up`. Bound to the device, so it ends at unplug, and
+  restarted otherwise (`Restart=always`).
 
 ## Source and why it is not XELA's file as published
 

@@ -151,7 +151,8 @@ uv run --locked --all-extras xela-hardware start --config configs/examples/xela.
 2. Reads the gripper from the running `robotiq_gripper_driver` node and, if it is
    not at its full stroke, **opens it**. Anything held is released. It never
    activates the gripper and refuses when the gripper is not communicating, not
-   activated, in fault, or already moving.
+   activated, in fault, or already moving. After the motion it checks the same
+   again, and stops if the fingers met an obstruction or did not reach full stroke.
 3. Stops any running `xela_server` and starts a new one that keeps running after
    the command ends (log: `~/.cache/xela/xela_server.log`; stop it with
    `pkill -INT -x xela_server`).
@@ -261,7 +262,7 @@ update. Pad age is not a guarantee that every taxel is fresh.
 The viewer keeps running through a failure and resumes without a relaunch:
 
 - **Sensor dropout.** When a pad stops sending, `xela_server` keeps broadcasting
-  zero counts and null forces for it. The reader reports this as
+  for it, first with null forces and then with zero counts as well. The reader reports this as
   `XelaSensorDropout` (a `ValueError`), the header shows `SENSOR DROPPED`, and the
   viewer waits on the open connection until data returns. A dropout of one pad
   holds the display of every pad, because the snapshot is rejected as a whole.

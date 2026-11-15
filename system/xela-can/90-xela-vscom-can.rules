@@ -2,4 +2,4 @@
 # Matches the adapter by its USB identity, so other FTDI serial devices (for
 # example the Robotiq RS-485 adapter) are left alone. Must sort after
 # 60-serial.rules, which sets ID_MODEL.
-ACTION=="add", SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="0403", ENV{ID_MODEL}=="VScom_USB-CAN_Plus", TAG+="systemd", ENV{SYSTEMD_WANTS}+="xela-can@%k.service"
+ACTION!="remove", SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="0403", ENV{ID_MODEL}=="VScom_USB-CAN_Plus", TAG+="systemd", ENV{SYSTEMD_WANTS}+="xela-can@%k.service"
