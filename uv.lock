@@ -22,6 +22,17 @@ wheels = [
 ]
 
 [[package]]
+name = "bota-driver"
+version = "1.1.18"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/45/2a/7ed3b8bac4bc12d0319cb2634974656894268fe97e32640f39b599899a69/bota_driver-1.1.18-cp312-abi3-macosx_15_0_arm64.whl", hash = "sha256:7dee70097f54b3380f0c3f81587413ec497e9fb23a5aa3531d091a9a61c852c2", size = 325527, upload-time = "2026-11-04T15:05:18.551Z" },
+    { url = "https://files.pythonhosted.org/packages/79/89/1b2d0cd12921c77a32e6d029b96d0d479c726e2546cee1b928f26e6c67d5/bota_driver-1.1.18-cp312-abi3-manylinux_2_34_aarch64.whl", hash = "sha256:34b65339e07f04f096af6b351d279fdec71e12283003d4761790c2a5fcf1e265", size = 524216, upload-time = "2026-11-04T15:05:15.218Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/db/1d065f7942c4d285d093f1cc36e4d1ad8c4d607447ff151ec9f54e18bf3d/bota_driver-1.1.18-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:87b8be47429ea4859ea2bb0eb92e272d1a98bd719e072cb9985918293c4fe8ef", size = 3102386, upload-time = "2026-11-04T15:05:10.535Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/a7/6923f73340792f252c701d278711c809855119741d20c22585a0b1a639e6/bota_driver-1.1.18-cp312-abi3-win_amd64.whl", hash = "sha256:eb839628ad5f71191e323f339392761765e3d1dbb6317920cb61193f0e64186c", size = 504572, upload-time = "2026-11-04T15:05:16.871Z" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.7.22"
 source = { registry = "https://pypi.org/simple" }
@@ -415,6 +426,21 @@ wheels = [
 ]
 
 [[package]]
+name = "pysoem"
+version = "1.1.13"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/32/69116eb84c8f11a64561080a1401187a904afcaee4d7bd4e9717b0a21d4e/pysoem-1.1.13.tar.gz", hash = "sha256:4be98d8531e492f2ee5d21f6ef51e51493a10ee1322ed22e909c91a8bcfff950", size = 471584, upload-time = "2026-01-11T15:11:22.582Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/81/3b/c85b40dad43c287b1b5f2f36241b66afae1072d87c0d91603f47b89e523f/pysoem-1.1.13-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:e47e2f1eb6943131d22ceb767e5f0b2d1ddac310aa4a56d332d5251b39ca285f", size = 181946, upload-time = "2026-01-11T15:10:23.324Z" },
+    { url = "https://files.pythonhosted.org/packages/77/8d/8e7677133fc48216366aec50e9452320765d71d91766e4075c4b518db7df/pysoem-1.1.13-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:7e1ddd7de989d32a27b89691c4a2f97a652df057223844994b93ab4f72963603", size = 157932, upload-time = "2026-01-11T15:10:24.584Z" },
+    { url = "https://files.pythonhosted.org/packages/98/11/89d8c1de2723ca2d21721559849ef084c3b6f8fd744ab94456dba07a122c/pysoem-1.1.13-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b136d1d341e8cdc24a675df73814ad922d9956a8e37c99aa74d95538a6c708d1", size = 1021240, upload-time = "2026-01-11T15:10:25.796Z" },
+    { url = "https://files.pythonhosted.org/packages/96/55/e9393a42b2b2abfb59e2a9e9a25d2caab628ac09b81b0d0f4efd93c20782/pysoem-1.1.13-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9361224159d707fd0bd0eda05c7d3c8a8442dce0bf16ab25d3e0df2ac42f7c07", size = 1040316, upload-time = "2026-01-11T15:10:27.081Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/62/f773b37e88800fef434c3401e09fc657b1c459b09160147a59da9740ddf5/pysoem-1.1.13-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:2692071c5cef84b8f3df9181985a8dfc535d22c17ec6a96d059a264ac40dcffd", size = 989738, upload-time = "2026-01-11T15:10:29.228Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/e7/e659bd666e5ec06b9824c684e09d4c3682f39417eec303e32fe1c0a375a3/pysoem-1.1.13-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:f1be2dc95cac96339ebcdbbdff727140b318295ce6e469030a645020a423950f", size = 1014815, upload-time = "2026-01-11T15:10:30.77Z" },
+    { url = "https://files.pythonhosted.org/packages/20/77/5cdb61cd2762b6d6b52ee0167a3db6f693610477dbd21a3c18e1cade6f64/pysoem-1.1.13-cp312-cp312-win_amd64.whl", hash = "sha256:bac7fc6617c53973fb502d06954af4e082aa625a555b174a5d68bfabf4acaabd", size = 147285, upload-time = "2026-01-11T15:10:32.201Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -495,6 +521,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+bota = [
+    { name = "bota-driver" },
+    { name = "pysoem" },
+]
 gelsight = [
     { name = "opencv-python-headless" },
 ]
@@ -523,6 +553,7 @@ gsrobotics = [
 
 [package.metadata]
 requires-dist = [
+    { name = "bota-driver", marker = "extra == 'bota'", specifier = "==1.1.18" },
     { name = "draccus", specifier = ">=0.11.6" },
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "opencv-python-headless", marker = "extra == 'gelsight'", specifier = "==4.11.0.86" },
@@ -530,9 +561,10 @@ requires-dist = [
     { name = "pyqtgraph", marker = "extra == 'plot'", specifier = ">=0.14,<0.15" },
     { name = "pyrobotiqgripper", marker = "extra == 'robotiq'", specifier = "==3.2.5" },
     { name = "pyside6", marker = "extra == 'plot'", specifier = ">=6.8,<7" },
+    { name = "pysoem", marker = "extra == 'bota'", specifier = "==1.1.13" },
     { name = "websocket-client", marker = "extra == 'xela'", specifier = "==1.9.2" },
 ]
-provides-extras = ["gelsight", "xela", "robotiq", "plot"]
+provides-extras = ["gelsight", "xela", "robotiq", "bota", "plot"]
 
 [package.metadata.requires-dev]
 dev = [

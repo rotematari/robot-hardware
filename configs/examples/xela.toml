@@ -21,7 +21,7 @@ timeout_s = 1.0
 server = "~/xela/xela_server"
 ros_setup = [
     "/opt/ros/jazzy/setup.bash",
-    "../../../robotiq-gripper-ros2/install/setup.bash",
+    "../../../../robotiq-gripper-ros2/install/setup.bash",
 ]
 gripper_node = "/robotiq_gripper"
 zero_tolerance_n = 0.05

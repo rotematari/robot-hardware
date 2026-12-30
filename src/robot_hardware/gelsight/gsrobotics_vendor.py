@@ -13,9 +13,7 @@ _VENDOR_RELATIVE = Path("vendor") / "gsrobotics"
 _MINI_MODULE = Path("utilities") / "gelsightmini.py"
 
 _MISSING = (
-    "Pinned gsrobotics vendor is missing. From the PHD workspace root run: "
-    "git submodule update --init --recursive packages/robot-hardware. "
-    "From a robot-hardware checkout run: "
+    "Pinned gsrobotics vendor is missing. From the robot-hardware checkout run: "
     "git submodule update --init --recursive vendor/gsrobotics"
 )
 

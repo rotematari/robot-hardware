@@ -1,0 +1,14 @@
+# Bota SensONE Gen 0 (EtherCAT) on the LBR Med 7 flange.
+# interface: the USB-Ethernet adapter cabled to the Bota power injector's LAN port
+#            (`ip -br link`; the link shows 100 Mb/s when the sensor is powered).
+# sinc_length: set by the driver at every start, not saved on the sensor; 51 gives ~1000 Hz.
+# product_name, serial_number: the label; `calibration-on` refuses any other device.
+# poll_sleep_us: pause between driver polls (at most 10000; a stop is seen within one).
+# sample_timeout_s: error when no new sample arrives for this long.
+[bota]
+interface = "enxXXXXXXXXXXXX"  # replace with your port, or pass --interface instead of --config
+sinc_length = 51
+product_name = "BFT-SENS-ECAT-M8"
+serial_number = "SN000174"
+poll_sleep_us = 50.0
+sample_timeout_s = 1.0

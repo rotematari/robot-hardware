@@ -1,7 +1,8 @@
 # Robot hardware
 
 Reusable Linux Python clients for GelSight Mini UVC cameras, XELA WebSocket
-sensor streams, and Robotiq USB/RS-485 grippers. Includes acquisition, recording,
+sensor streams, Robotiq USB/RS-485 grippers and the Bota SensONE (EtherCAT)
+force/torque sensor. Includes acquisition, recording,
 CLI diagnostics and optional viewers. Python 3.12 is the currently tested target.
 
 ## Setup
@@ -12,7 +13,9 @@ uv run --locked --all-extras gelsight-hardware ports
 uv run --locked --all-extras xela-hardware stream --config configs/examples/xela.toml
 ```
 
-Select only the extras you need: `gelsight`, `xela`, `robotiq`, `plot`.
+Select only the extras you need: `gelsight`, `xela`, `robotiq`, `bota`, `plot`.
+The Bota sensor needs a Python copy with raw-socket rights; see the Bota section
+of the device guide.
 `plot` supplies the thin RGB viewer; select the device extra too. Use the same
 extras on `uv run` to retain their dependencies. The official-style Kivy
 liveview is a separate uv **group**, not an extra:
@@ -51,7 +54,8 @@ with connected_stream(config) as camera:
 ```
 
 The Python import name changed from `hardware` to `robot_hardware` when extracted
-from tactile-cable-sysid. The three console command names remain unchanged.
+from the project it began in. The three original console command names remain unchanged;
+`bota-hardware` was added in November 2026.
 Experiment configurations and results stay in the research project. This package
 has no dependency on simulation engines or ROS.
 
@@ -71,5 +75,10 @@ uv run --locked --all-extras ruff check src tests
 uv build
 ```
 
-Tests use fake devices and do not connect to hardware. Build outputs, recordings,
-virtual environments and Graphify artifacts are ignored by Git.
+Tests use fake devices and do not connect to hardware. Build outputs, recordings
+and virtual environments are ignored by Git.
+
+## Licence
+
+Apache-2.0 (see [LICENSE](LICENSE)). Copyright 2026 Rotem Atari.
+The optional GelSight live view runs GelSight's gsrobotics, a submodule under GPL-3.0.

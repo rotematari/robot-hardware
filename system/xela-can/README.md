@@ -21,6 +21,27 @@ After that:
 Check: `ip -br link show can0` and `systemctl status 'xela-can@*'`.
 Remove: `sudo ./install.sh --remove`.
 
+## When the pads send nothing
+
+Seen on 14–15 December 2026: `xela_server` reported "sensor 1 dropped: xela_server
+reports no data from it", while the pads flickered blue (powered) and every cable was
+seated. The VScom adapter had dropped off USB (`journalctl -k | grep "USB disconnect"`).
+When `slcand` started again, it logged `ioctl TIOCSETD: Input/output error`, and the
+adapter stayed stuck. `can0` was up, but no frame passed through it.
+
+1. Check the counters: `ip -s link show can0`. RX `packets` stays at 0 while the pads
+   are on. The pads send about 9 times a second per taxel even when nothing touches
+   them, so a count of 0 is never "no change".
+2. Restart the link: `sudo systemctl restart xela-can@ttyUSB1.service` (the instance
+   name is in `systemctl status 'xela-can@*'`). Unplugging the adapter and plugging it
+   into a PC port, not a hub, does the same.
+3. Check the RX count again. It climbs at about 800 frames a second.
+4. Start `xela_server` again with the gripper open: `xela-hardware start`
+   ([hardware setup](../../docs/hardware-setup.md)).
+
+Restarting `xela_server` or the viewer alone does not help, because the fault is below
+them.
+
 ## Files
 
 - `90-xela-vscom-can.rules`: udev rule. Matches the adapter by USB vendor

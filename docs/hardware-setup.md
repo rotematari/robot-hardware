@@ -128,8 +128,8 @@ tactile pads remains a separate experiment step.
 ## XELA over WebSocket
 
 The vendor `xela_server` process owns SocketCAN and broadcasts JSON on
-`ws://127.0.0.1:5000` by default. This repository does not ship the AppImages
-and does not start that process. Install them from the 1.8.1 archive under
+`ws://127.0.0.1:5000` by default. This repository does not ship the AppImages.
+Install them from the 1.8.1 archive under
 `~/xela`, keep `/etc/xela/xServ.ini` as the server config, and leave
 `xela_server` running while you read.
 
@@ -394,10 +394,6 @@ vendor `GelSightMini`; it does not run `demo_liveview.py`. `--all-extras` does
 not install Kivy.
 
 ```bash
-# PHD root, first clone
-git submodule update --init --recursive packages/robot-hardware
-
-# this repository
 git submodule update --init --recursive vendor/gsrobotics
 uv sync --locked --extra gelsight --group gsrobotics
 uv run --locked --extra gelsight --group gsrobotics gelsight-hardware liveview \
@@ -426,6 +422,103 @@ The context manager yields an owned `GelSightClient` and releases every
 Missing OpenCV prints the GelSight-extra install message. Missing Qt prints the
 viewer install message. Connection failures print the exception type and
 message on stderr and exit nonzero.
+
+## Bota SensONE over EtherCAT
+
+The force/torque sensor on the LBR Med 7 flange (under the gripper) is a Bota Systems
+SensONE **BFT-SENS-ECAT-M8, serial SN000174, firmware V1.3.8**: Gen 0, CANopen over
+EtherCAT, M8 connector (read from the device, 15 November 2026). Manuals for this unit
+(ask Bota Systems for them; they are not in this repository):
+
+- Gen 0 user manual (Bota, August 2023): states,
+  SINC/FIR filters, EtherCAT PDO 0x6000 and SDO object dictionary (Table 19).
+- SensONE Gen 0 datasheet (Bota, Rev. A,
+  January 2025) and the BFT-SENS-ECAT-M8 datasheet
+  (Bota, February 2022, from the reseller Unchained Robotics): up to 1000 Hz, 6-axis IMU,
+  power 9-70 V / 1.5 W on the sensor's own M8 pins, noise-free resolution 0.3 N (6 sigma at 100 Hz).
+
+The Gen A manuals (LED tables, default IP 169.254.8.177, Bota Socket) do **not** apply to
+this unit. Gen 0 sensors may show no LEDs.
+
+### Wiring
+
+Sensor M8 cable → Bota EtherCAT power injector, port **POE**; injector **DC** ← its 12 V 1 A
+supply; injector **LAN** → a network port used only for the sensor (here a USB-to-Ethernet
+adapter). A switch does not work for EtherCAT, and a PoE
+switch does not power the sensor: power comes only from the injector. When the sensor is
+powered the adapter shows a link at 100 Mb/s (`cat /sys/class/net/<if>/speed`).
+
+### Install and raw-socket rights
+
+```bash
+uv sync --locked --extra bota            # Bota's bota-driver 1.1.18 and pysoem 1.1.13
+cp "$(readlink -f .venv/bin/python)" .venv/bin/python3.12-ecat
+sudo setcap cap_net_raw,cap_net_admin+ep .venv/bin/python3.12-ecat   # once per venv
+```
+
+EtherCAT sends raw Ethernet frames. Bota's driver needs `cap_net_raw`; pysoem (settings
+commands) also needs `cap_net_admin`. The rights go to a private copy of the interpreter
+inside the git-ignored venv, never to the system Python (Bota's own example scripts do the
+same). Recreating the venv removes the copy; repeat the two lines. Run every command with
+that copy:
+
+```bash
+PY=.venv/bin/python3.12-ecat
+$PY -m robot_hardware.bota.cli status   --interface <port>
+$PY -m robot_hardware.bota.cli stream   --interface <port>
+$PY -m robot_hardware.bota.cli record   --interface <port> --output recordings/rest.jsonl --duration 60
+$PY -m robot_hardware.bota.cli settings --interface <port>   # read-only
+```
+
+`bota-hardware` is the same CLI as a console script, but a console script runs the
+venv's plain Python, which lacks the rights.
+
+### What a sample is
+
+Gen 0 EtherCAT is polled: `read_frame()` returns the driver's latest frame and repeats it
+between sensor updates (`read_frame_blocking()` is refused for this interface). The PDO
+carries no timestamp or counter, so `BotaClient.read()` returns a frame when its wrench
+or its `invalid` flag changes and stamps it with this host's `time.time_ns()` and
+`time.monotonic_ns()`. Two consecutive sensor updates with bit-identical values cannot be
+told apart from a repeated frame and are recorded once. `read(stop)` returns early with
+`ReadCancelled` when the event is set (the recorder uses this for Ctrl-C). Recording
+statistics use samples whose six wrench values are finite; the summary counts the others. The
+frame's own `timestamp` is the driver's counter (µs since the driver started, advancing
+every EtherCAT cycle), not a device clock. XELA samples carry `xela_server`'s Unix time
+on the same host, so both sensors share one clock. The SINC length (51 → ~1000 Hz) is set
+by the driver at every start and not saved. No tare is done.
+
+Measured at rest on 15 November 2026 (SINC 51): 1016.9 Hz; host-seen interval median
+1000 µs, 5-95 % 833-1111 µs; noise std at 1 kHz 0.06 N per force axis, 0.0009-0.0019 Nm per
+torque axis; temperature 34.8 °C steady. Only the `invalid` status bit exists for Gen 0.
+
+### Axes and sign
+
+Force and torque are those **applied to the tool side** (the tool's weight reads along
+gravity), in the sensor frame. In the flange frame (`lbr_link_ee`):
+**x_s = +y_flange, y_s = -x_flange, z_s = +z_flange** (along the tool, away from the robot).
+The IMU (acceleration, angular rate) has the same axes. Checked with the arm connected and
+the flange squared to the base: gravity in two poses fits a 0.998 kg tool with its centre
+of mass 0.058 m along z_s; the IMU gives the same axes; a downward push matches.
+
+### Stored calibration (done once, 15 November 2026)
+
+The unit arrived sending raw counts (integers in the thousands): the stored setting
+"calibration matrix active" (SDO 0x8010:01) was 0. The sensor reloads its stored settings
+at every EtherCAT INIT, so the value must be **saved** to survive Bota's driver. It
+was therefore written to 1 and saved (0x8030:01 = 1) from a fresh INIT, so no
+other setting changed. To repeat on a new or reset unit:
+
+```bash
+$PY -m robot_hardware.bota.cli calibration-on --interface <port> --yes
+```
+
+It first checks that the connected device is the configured one (product name from
+SDO 0x1008, serial number from 0x1018:04, e.g. `SN000174` = 174) and writes nothing to any
+other unit; then it reads the value back after a restart and fails if the save reports an
+error. `settings` prints the same identity with the settings and writes nothing. Undo:
+write 0x8010:01 = 0 and save. Stored settings before the change: calibration 0,
+temperature compensation 0, IMU 0, SINC 384, FIR disabled, F/T offsets 0.
 
 ## Upstream references and verification
 
@@ -461,3 +554,9 @@ GelSight `status` / `stream` / `plot` follow [gsrobotics](https://github.com/gel
 Local tests fake `VideoCapture` for 1..N Minis and drive the real OpenCV class
 with that fake. A live Mini bench check remains separate. Marker tracking and
 depth reconstruction are not part of this setup.
+
+The Bota client uses Bota's own [bota-driver 1.1.18](https://pypi.org/project/bota-driver/1.1.18/)
+(published by Bota Systems; examples at [bota_driver_py_example](https://gitlab.com/botasys/drivers/bota_driver_py_example))
+and [pysoem 1.1.13](https://pypi.org/project/pysoem/1.1.13/) for the settings objects.
+Local tests use a fake driver and a fake EtherCAT slave. Live checks on SN000174 on
+15 November 2026: `status`, `record` and `settings` (see the Bota section above).
